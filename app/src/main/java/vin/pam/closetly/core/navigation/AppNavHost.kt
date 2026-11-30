@@ -392,7 +392,7 @@ fun AppNavHost(
 
             //inspiration route
             composable<InspirationRoute> { entry ->
-                val vm = viewModel<InspirationViewModel>(entry, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(entry, factory = InspirationViewModel.Factory(container.supabaseClient))
                 CommunityDestination(
                     viewModel = vm,
                     onOpenPost = { navController.navigate(InspirationDetailRoute(it)) },
@@ -401,7 +401,7 @@ fun AppNavHost(
             }
             composable<InspirationDetailRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
                 StyleDetailDestination(
                     viewModel = vm,
                     postId = entry.toRoute<InspirationDetailRoute>().postId,
@@ -411,7 +411,7 @@ fun AppNavHost(
             }
             composable<MyInspirationRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
                 MyInspirationDestination(
                     viewModel = vm,
                     onBack = { navController.popBackStack() },
@@ -422,7 +422,7 @@ fun AppNavHost(
             }
             composable<InspirationCollectionRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
                 InspirationCollectionDestination(
                     viewModel = vm,
                     collectionId = entry.toRoute<InspirationCollectionRoute>().collectionId,
@@ -433,7 +433,7 @@ fun AppNavHost(
             }
             composable<ManageCollectionsRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
                 ManageCollectionsDestination(viewModel = vm, onBack = { navController.popBackStack() })
             }
 

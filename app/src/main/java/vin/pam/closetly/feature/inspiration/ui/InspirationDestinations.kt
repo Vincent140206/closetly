@@ -37,8 +37,10 @@ fun CommunityDestination(
         CommunityScreen(
             posts = state.feedPosts, savedIds = state.savedIds, query = state.query, isLoading = state.isLoading,
             onQueryChange = viewModel::onQueryChange,
-            onPostClick = onOpenPost, onBookmarkClick = viewModel::onBookmarkClick,
+            onPostClick = onOpenPost,
+            onBookmarkClick = viewModel::onBookmarkClick,
             onMyInspirationClick = onOpenMyInspiration,
+            onLikeClick = viewModel::onLikeClick,
         )
     }
 }
@@ -82,7 +84,9 @@ fun MyInspirationDestination(
             sortOrder = state.sortOrder, onBack = onBack, onManageClick = onOpenManage,
             onSortSelected = viewModel::onSortSelected, onCollectionClick = onOpenCollection,
             onAddCollectionClick = viewModel::onAddCollectionClick,
-            onPostClick = onOpenPost, onBookmarkClick = viewModel::onBookmarkClick,
+            onPostClick = onOpenPost,
+            onBookmarkClick = viewModel::onBookmarkClick,
+            onLikeClick = viewModel::onLikeClick,
         )
     }
 }
@@ -108,7 +112,9 @@ fun InspirationCollectionDestination(
             collection = summary, posts = state.collectionPosts[collectionId].orEmpty(),
             savedIds = state.savedIds, sortOrder = state.sortOrder,
             onBack = onBack, onManageClick = onOpenManage, onSortSelected = viewModel::onSortSelected,
-            onPostClick = onOpenPost, onBookmarkClick = viewModel::onBookmarkClick,
+            onPostClick = onOpenPost,
+            onBookmarkClick = viewModel::onBookmarkClick,
+            onLikeClick = viewModel::onLikeClick,
         )
     }
 }

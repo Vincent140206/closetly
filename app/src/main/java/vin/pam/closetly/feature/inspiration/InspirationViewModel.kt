@@ -1,9 +1,12 @@
 package vin.pam.closetly.feature.inspiration
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.jan.supabase.SupabaseClient
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -12,7 +15,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import vin.pam.closetly.feature.inspiration.data.repository.InMemoryInspirationRepository
+import vin.pam.closetly.feature.inspiration.data.repository.InspirationException
 import vin.pam.closetly.feature.inspiration.data.repository.InspirationRepository
+import vin.pam.closetly.feature.inspiration.data.repository.SupabaseInspirationRepository
 import vin.pam.closetly.feature.inspiration.model.CollectionSummary
 import vin.pam.closetly.feature.inspiration.model.InspirationCollection
 import vin.pam.closetly.feature.inspiration.model.InspirationPost
@@ -28,23 +33,29 @@ class InspirationViewModel(
 
     private data class Local(
         val query: String = "",
+        val selectedTag: String? = null,
         val sort: SortOrder = SortOrder.RecentlyAdded,
         val sheet: SheetState? = null,
         val dialog: DialogState? = null,
         val message: String? = null,
+        val isLoading: Boolean = true,
+        val error: String? = null,
     )
 
     private val local = MutableStateFlow(Local())
 
     val uiState: StateFlow<InspirationUiState> = combine(
-        repository.posts, repository.collections, repository.savedPosts, repository.likedPostIds, local, ::buildState,
+        repository.posts, repository.collections, repository.savedPosts, local, ::buildState,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InspirationUiState())
+
+    init {
+        refresh()
+    }
 
     private fun buildState(
         posts: List<InspirationPost>,
         collections: List<InspirationCollection>,
         saved: List<SavedPost>,
-        liked: Set<String>,
         l: Local,
     ): InspirationUiState {
         val byId = posts.associateBy { it.id }
@@ -60,21 +71,59 @@ class InspirationViewModel(
             CollectionSummary(c, collectionPosts[c.id].orEmpty().size, latest?.let { byId[it.postId] })
         }
         val query = l.query.trim().lowercase()
+        val tag = l.selectedTag
         val feed = posts.sortedByDescending { it.createdAt }.filter { p ->
-            query.isEmpty() || "${p.authorName} ${p.title} ${p.caption} ${p.tags.joinToString(" ")}".lowercase().contains(query)
+            val matchesTag = tag == null || p.tags.any { it.equals(tag, ignoreCase = true) }
+            val matchesQuery = query.isEmpty() ||
+                    "${p.authorName} ${p.title} ${p.caption} ${p.tags.joinToString(" ")}".lowercase().contains(query)
+            matchesTag && matchesQuery
         }
+        // Category chips come from the data, most used first.
+        val tags = posts.flatMap { it.tags }.groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }.map { it.key }.take(8)
+
         return InspirationUiState(
-            isLoading = false, allPosts = posts, feedPosts = feed, query = l.query, sortOrder = l.sort,
+            isLoading = l.isLoading, error = l.error,
+            allPosts = posts, feedPosts = feed, query = l.query, selectedTag = tag, tags = tags,
+            sortOrder = l.sort,
             savedPosts = ordered.mapNotNull { byId[it.postId] },
-            savedIds = saved.map { it.postId }.toSet(), likedIds = liked,
+            savedIds = saved.map { it.postId }.toSet(),
+            likedIds = posts.filter { it.isLikedByMe }.map { it.id }.toSet(),
             collections = summaries, collectionPosts = collectionPosts,
             sheet = l.sheet, dialog = l.dialog, message = l.message,
         )
     }
 
-    // ---- Feed & sorting ----
+    // ---- Loading ----
+
+    /** Loads from the network. Full-screen loading/error only when there is nothing to show yet. */
+    fun refresh() {
+        viewModelScope.launch {
+            val hasData = repository.posts.value.isNotEmpty()
+            local.update { it.copy(isLoading = !hasData, error = null) }
+            try {
+                repository.refresh()
+                local.update { it.copy(isLoading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val text = e.userMessage("Gagal memuat inspirasi")
+                local.update {
+                    if (repository.posts.value.isEmpty()) it.copy(isLoading = false, error = text)
+                    else it.copy(isLoading = false, message = text)
+                }
+            }
+        }
+    }
+
+    fun onRetry() = refresh()
+
+    // ---- Feed, filter & sorting ----
     fun onQueryChange(value: String) = local.update { it.copy(query = value) }
     fun onSortSelected(order: SortOrder) = local.update { it.copy(sort = order) }
+
+    /** `null` = "Semua". Tapping the selected chip again clears it. */
+    fun onTagSelected(tag: String?) = local.update { it.copy(selectedTag = if (it.selectedTag == tag) null else tag) }
 
     // ---- Bookmark: save sheet, or remove confirmation if already saved ----
     fun onBookmarkClick(postId: String) {
@@ -85,8 +134,8 @@ class InspirationViewModel(
         }
     }
 
-    fun onLikeClick(postId: String) {
-        viewModelScope.launch { repository.toggleLike(postId) }
+    fun onLikeClick(postId: String) = launchSafely("Gagal memperbarui suka") {
+        repository.toggleLike(postId)
     }
 
     // ---- Save to Collection sheet ----
@@ -98,16 +147,17 @@ class InspirationViewModel(
     fun onCreateCollectionInSheet(name: String) {
         val clean = name.trim()
         if (clean.isEmpty() || local.value.sheet !is SheetState.SaveToCollection) return
-        viewModelScope.launch {
+        launchSafely("Gagal membuat koleksi") {
             val created = repository.createCollection(clean)
             updateSaveSheet { it.copy(selectedCollectionId = created.id, isCreating = false) }
         }
     }
 
+    /** On failure the sheet stays open so the user can retry. */
     fun onConfirmSave() {
         val sheet = local.value.sheet as? SheetState.SaveToCollection ?: return
         val collectionId = sheet.selectedCollectionId ?: return
-        viewModelScope.launch {
+        launchSafely("Gagal menyimpan inspirasi") {
             repository.savePost(sheet.postId, collectionId)
             val name = repository.collections.value.firstOrNull { it.id == collectionId }?.name.orEmpty()
             local.update { it.copy(sheet = null, message = "Tersimpan di $name") }
@@ -132,11 +182,11 @@ class InspirationViewModel(
         val clean = name.trim()
         if (clean.isEmpty()) return
         when (val sheet = local.value.sheet) {
-            SheetState.CreateCollection -> viewModelScope.launch {
+            SheetState.CreateCollection -> launchSafely("Gagal membuat koleksi") {
                 repository.createCollection(clean)
                 local.update { it.copy(sheet = null, message = "Koleksi dibuat") }
             }
-            is SheetState.RenameCollection -> viewModelScope.launch {
+            is SheetState.RenameCollection -> launchSafely("Gagal memperbarui koleksi") {
                 repository.renameCollection(sheet.collectionId, clean)
                 local.update { it.copy(sheet = null, message = "Koleksi diperbarui") }
             }
@@ -154,7 +204,13 @@ class InspirationViewModel(
 
     fun onConfirmDialog() {
         val dialog = local.value.dialog ?: return
-        viewModelScope.launch {
+        local.update { it.copy(dialog = null) }
+        launchSafely(
+            when (dialog) {
+                is DialogState.RemoveSaved -> "Gagal menghapus dari inspirasi tersimpan"
+                is DialogState.DeleteCollection -> "Gagal menghapus koleksi"
+            },
+        ) {
             val message = when (dialog) {
                 is DialogState.RemoveSaved -> {
                     repository.removeSavedPost(dialog.postId)
@@ -165,20 +221,48 @@ class InspirationViewModel(
                     "Koleksi dihapus"
                 }
             }
-            local.update { it.copy(dialog = null, message = message) }
+            local.update { it.copy(message = message) }
         }
     }
 
     fun onMessageShown() = local.update { it.copy(message = null) }
 
+    // ---- Helpers ----
+
+    /** Runs a repository call; failures become a snackbar message instead of crashing. */
+    private fun launchSafely(failure: String, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                local.update { it.copy(message = e.userMessage(failure)) }
+            }
+        }
+    }
+
+    private fun Throwable.userMessage(fallback: String): String =
+        (this as? InspirationException)?.message ?: fallback
+
     companion object {
         /**
-         * Uses the in-memory repository. When the Supabase repository exists, build it from the
-         * application container (di/) instead; no screen needs to change.
+         * Builds the ViewModel from the shared Supabase client held by AppContainer.
+         * Falls back to sample data when credentials are missing (client == null).
          */
-        val Factory = viewModelFactory {
-            initializer { InspirationViewModel(sharedRepository) }
+        fun Factory(client: SupabaseClient?): ViewModelProvider.Factory = viewModelFactory {
+            initializer { InspirationViewModel(sharedRepository(client)) }
         }
-        private val sharedRepository: InspirationRepository by lazy { InMemoryInspirationRepository() }
+
+        // One repository per client so every screen's ViewModel sees the same collections/saved/likes.
+        private var cached: Pair<SupabaseClient?, InspirationRepository>? = null
+
+        @Synchronized
+        private fun sharedRepository(client: SupabaseClient?): InspirationRepository {
+            cached?.takeIf { it.first === client }?.let { return it.second }
+            val repo = if (client != null) SupabaseInspirationRepository(client) else InMemoryInspirationRepository()
+            cached = client to repo
+            return repo
+        }
     }
 }

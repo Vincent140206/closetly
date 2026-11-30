@@ -23,11 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import vin.pam.closetly.feature.inspiration.model.InspirationPost
 import vin.pam.closetly.feature.inspiration.ui.InspirationPalette
 
@@ -37,6 +39,7 @@ fun LazyStaggeredGridScope.postItems(
     savedIds: Set<String>,
     onPostClick: (String) -> Unit,
     onBookmarkClick: (String) -> Unit,
+    onLikeClick: (String) -> Unit,
 ) {
     items(posts, key = { it.id }) { post ->
         PostCard(
@@ -44,6 +47,7 @@ fun LazyStaggeredGridScope.postItems(
             isSaved = post.id in savedIds,
             onClick = { onPostClick(post.id) },
             onBookmarkClick = { onBookmarkClick(post.id) },
+            onLikeClick = { onLikeClick(post.id) },
         )
     }
 }
@@ -54,6 +58,7 @@ fun PostCard(
     isSaved: Boolean,
     onClick: () -> Unit,
     onBookmarkClick: () -> Unit,
+    onLikeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -74,7 +79,18 @@ fun PostCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Avatar(post.authorName, 20.dp, 10.sp)
+            if (post.authorAvatarUrl != null) {
+                AsyncImage(
+                    model = post.authorAvatarUrl,
+                    contentDescription = "Foto profil ${post.authorName}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                )
+            } else {
+                Avatar(post.authorName, 20.dp, 10.sp)
+            }
             Text(post.authorName, color = Color.White, fontSize = 11.sp, maxLines = 1)
         }
     }

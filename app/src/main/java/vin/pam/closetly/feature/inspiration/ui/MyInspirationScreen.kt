@@ -47,6 +47,7 @@ fun MyInspirationScreen(
     onAddCollectionClick: () -> Unit,
     onPostClick: (String) -> Unit,
     onBookmarkClick: (String) -> Unit,
+    onLikeClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().background(InspirationPalette.OffWhite)) {
@@ -90,7 +91,7 @@ fun MyInspirationScreen(
                     )
                 }
             } else {
-                postItems(savedPosts, savedIds, onPostClick, onBookmarkClick)
+                postItems(savedPosts, savedIds, onPostClick, onBookmarkClick, onLikeClick)
             }
         }
     }

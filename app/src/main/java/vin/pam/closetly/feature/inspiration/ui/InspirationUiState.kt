@@ -36,6 +36,9 @@ data class InspirationUiState(
     val sheet: SheetState? = null,
     val dialog: DialogState? = null,
     val message: String? = null,
+    val error: String? = null,            // NEW: full-screen error, only when there is no data to show
+    val selectedTag: String? = null,      // NEW: active category chip, null = "Semua"
+    val tags: List<String> = emptyList(), // NEW: chips derived from post tags
 ) {
     fun postById(id: String): InspirationPost? = allPosts.firstOrNull { it.id == id }
 

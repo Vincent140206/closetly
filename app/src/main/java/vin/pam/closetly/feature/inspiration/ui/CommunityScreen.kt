@@ -51,6 +51,7 @@ fun CommunityScreen(
     onQueryChange: (String) -> Unit,
     onPostClick: (String) -> Unit,
     onBookmarkClick: (String) -> Unit,
+    onLikeClick: (String) -> Unit,
     onMyInspirationClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -92,7 +93,7 @@ fun CommunityScreen(
             posts.isEmpty() -> item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                 EmptyState("Tidak ada hasil", "Coba kata kunci lain.")
             }
-            else -> postItems(posts, savedIds, onPostClick, onBookmarkClick)
+            else -> postItems(posts, savedIds, onPostClick, onBookmarkClick, onLikeClick)
         }
     }
 }
