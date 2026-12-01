@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import vin.pam.closetly.feature.inspiration.InspirationViewModel
+import vin.pam.closetly.feature.inspiration.MyPostsViewModel
 import vin.pam.closetly.feature.inspiration.ui.components.ConfirmDialog
 import vin.pam.closetly.feature.inspiration.ui.components.InspirationSheet
 
@@ -30,6 +31,7 @@ fun CommunityDestination(
     viewModel: InspirationViewModel,
     onOpenPost: (postId: String) -> Unit,
     onOpenMyInspiration: () -> Unit,
+    onCreatePost: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -40,7 +42,13 @@ fun CommunityDestination(
             onPostClick = onOpenPost,
             onBookmarkClick = viewModel::onBookmarkClick,
             onMyInspirationClick = onOpenMyInspiration,
+            onCreatePost = onCreatePost,
             onLikeClick = viewModel::onLikeClick,
+            selectedTag = state.selectedTag, // NEW
+            tags = state.tags, // NEW
+            onTagSelected = viewModel::onTagSelected, // NEW
+            feedSort = state.feedSort, // NEW
+            onFeedSortSelected = viewModel::onFeedSortSelected, // NEW
         )
     }
 }
@@ -71,13 +79,17 @@ fun StyleDetailDestination(
 @Composable
 fun MyInspirationDestination(
     viewModel: InspirationViewModel,
+    myPostsViewModel: MyPostsViewModel,
     onBack: () -> Unit,
     onOpenManage: () -> Unit,
     onOpenCollection: (collectionId: String) -> Unit,
     onOpenPost: (postId: String) -> Unit,
+    onOpenMyPost: (postId: String) -> Unit,
+    onCreatePost: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val myPosts by myPostsViewModel.uiState.collectAsStateWithLifecycle()
     InspirationOverlayHost(state, viewModel, modifier) {
         MyInspirationScreen(
             collections = state.collections, savedPosts = state.savedPosts, savedIds = state.savedIds,
@@ -87,6 +99,10 @@ fun MyInspirationDestination(
             onPostClick = onOpenPost,
             onBookmarkClick = viewModel::onBookmarkClick,
             onLikeClick = viewModel::onLikeClick,
+            myPosts = myPosts,
+            onMyPostClick = onOpenMyPost,
+            onCreatePost = onCreatePost,
+            onRetryMyPosts = myPostsViewModel::refresh,
         )
     }
 }

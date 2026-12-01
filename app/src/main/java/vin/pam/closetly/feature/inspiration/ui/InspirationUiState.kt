@@ -1,6 +1,7 @@
 package vin.pam.closetly.feature.inspiration.ui
 
 import vin.pam.closetly.feature.inspiration.model.CollectionSummary
+import vin.pam.closetly.feature.inspiration.model.FeedSort
 import vin.pam.closetly.feature.inspiration.model.InspirationPost
 import vin.pam.closetly.feature.inspiration.model.SortOrder
 
@@ -39,6 +40,7 @@ data class InspirationUiState(
     val error: String? = null,            // NEW: full-screen error, only when there is no data to show
     val selectedTag: String? = null,      // NEW: active category chip, null = "Semua"
     val tags: List<String> = emptyList(), // NEW: chips derived from post tags
+    val feedSort: FeedSort = FeedSort.ForYou, // NEW: how the Community feed is ordered
 ) {
     fun postById(id: String): InspirationPost? = allPosts.firstOrNull { it.id == id }
 

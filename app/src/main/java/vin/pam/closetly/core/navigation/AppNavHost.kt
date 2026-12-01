@@ -38,10 +38,14 @@ import vin.pam.closetly.feature.auth.AuthViewModel
 import vin.pam.closetly.feature.auth.LoginScreen
 import vin.pam.closetly.feature.auth.RegisterScreen
 import vin.pam.closetly.feature.inspiration.InspirationViewModel
+import vin.pam.closetly.feature.inspiration.MyPostsViewModel
+import vin.pam.closetly.feature.inspiration.PostFormViewModel
 import vin.pam.closetly.feature.inspiration.ui.CommunityDestination
 import vin.pam.closetly.feature.inspiration.ui.InspirationCollectionDestination
 import vin.pam.closetly.feature.inspiration.ui.ManageCollectionsDestination
 import vin.pam.closetly.feature.inspiration.ui.MyInspirationDestination
+import vin.pam.closetly.feature.inspiration.ui.MyPostDetailDestination
+import vin.pam.closetly.feature.inspiration.ui.PostFormDestination
 import vin.pam.closetly.feature.inspiration.ui.StyleDetailDestination
 import vin.pam.closetly.feature.profile.ProfileScreen
 import vin.pam.closetly.feature.profile.ProfileViewModel
@@ -165,7 +169,8 @@ fun AppNavHost(
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = if (selectedPrimaryDestination == HomeDestinationId) {
+            modifier = if (selectedPrimaryDestination == HomeDestinationId ||
+                selectedPrimaryDestination == CommunityDestinationId) {
                 Modifier.padding(top = outerPadding.calculateTopPadding())
             } else {
                 Modifier.padding(outerPadding)
@@ -393,10 +398,12 @@ fun AppNavHost(
             //inspiration route
             composable<InspirationRoute> { entry ->
                 val vm = viewModel<InspirationViewModel>(entry, factory = InspirationViewModel.Factory(container.supabaseClient))
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshFeed() }
                 CommunityDestination(
                     viewModel = vm,
                     onOpenPost = { navController.navigate(InspirationDetailRoute(it)) },
                     onOpenMyInspiration = { navController.navigate(MyInspirationRoute) },
+                    onCreatePost = { navController.navigate(PostFormRoute()) },
                 )
             }
             composable<InspirationDetailRoute> { entry ->
@@ -412,12 +419,39 @@ fun AppNavHost(
             composable<MyInspirationRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
                 val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
+                val myPostsVm = viewModel<MyPostsViewModel>(parent, factory = MyPostsViewModel.factory(container.supabaseClient))
                 MyInspirationDestination(
                     viewModel = vm,
+                    myPostsViewModel = myPostsVm,
                     onBack = { navController.popBackStack() },
                     onOpenManage = { navController.navigate(ManageCollectionsRoute) },
                     onOpenCollection = { navController.navigate(InspirationCollectionRoute(it)) },
                     onOpenPost = { navController.navigate(InspirationDetailRoute(it)) },
+                    onOpenMyPost = { navController.navigate(MyPostDetailRoute(it)) },
+                    onCreatePost = { navController.navigate(PostFormRoute()) },
+                )
+            }
+            composable<MyPostDetailRoute> { entry ->
+                val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
+                val myPostsVm = viewModel<MyPostsViewModel>(parent, factory = MyPostsViewModel.factory(container.supabaseClient))
+                MyPostDetailDestination(
+                    viewModel = myPostsVm,
+                    postId = entry.toRoute<MyPostDetailRoute>().postId,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(PostFormRoute(it)) },
+                    onDeleted = { navController.popBackStack() },
+                )
+            }
+            composable<PostFormRoute> { entry ->
+                val route = entry.toRoute<PostFormRoute>()
+                val formVm = viewModel<PostFormViewModel>(
+                    key = "post-form-${route.postId ?: "new"}",
+                    factory = PostFormViewModel.factory(container.supabaseClient, route.postId),
+                )
+                PostFormDestination(
+                    viewModel = formVm,
+                    onBack = { navController.popBackStack() },
+                    onDone = { navController.popBackStack() },
                 )
             }
             composable<InspirationCollectionRoute> { entry ->
