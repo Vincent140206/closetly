@@ -36,10 +36,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import java.util.Locale
 import vin.pam.closetly.feature.inspiration.model.InspirationPost
 import vin.pam.closetly.feature.inspiration.model.OutfitStyle
@@ -89,8 +91,20 @@ fun StyleDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Avatar(post.authorName, 40.dp, 15.sp)
-                    Text(post.authorName, color = InspirationPalette.Heading, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    if (post.authorAvatarUrl != null) {
+                        AsyncImage(
+                            model = post.authorAvatarUrl,
+                            contentDescription = "Foto profil ${post.authorName}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(40.dp).clip(CircleShape),
+                        )
+                    } else {
+                        Avatar(post.authorName, 40.dp, 15.sp)
+                    }
+
+                    Column {
+                        Text(post.authorName, color = InspirationPalette.Heading, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             item(key = "caption", span = StaggeredGridItemSpan.FullLine) {
@@ -102,7 +116,7 @@ fun StyleDetailScreen(
                     color = InspirationPalette.Heading, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 )
             }
-            postItems(related, savedIds, onPostClick, onBookmarkClick)
+            postItems(related, savedIds, onPostClick, onBookmarkClick, onLikeClick)
         }
     }
 }
@@ -125,7 +139,7 @@ private fun Hero(
 
         // Tags, top-left: white 60% pills, small bold caps.
         Row(Modifier.align(Alignment.TopStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            post.tags.take(2).forEach { tag ->
+            post.tags.forEach { tag ->
                 Text(
                     tag.uppercase(),
                     Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.50f))

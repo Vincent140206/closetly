@@ -6,16 +6,18 @@ import vin.pam.closetly.feature.inspiration.model.InspirationPost
 import vin.pam.closetly.feature.inspiration.model.SavedPost
 
 /**
- * Contract for the Inspiration feature. Operations are suspend so a Supabase-backed
- * implementation (PostgREST + Storage) can replace the in-memory one without UI changes.
+ * Contract for the Inspiration feature. Flows expose the last known data; every suspend
+ * function can fail with [InspirationException] (or [NotSignedInException]).
+ * CancellationException is never swallowed.
  */
 interface InspirationRepository {
+    /** Public feed. Each post carries [InspirationPost.isLikedByMe] for the current user. */
     val posts: StateFlow<List<InspirationPost>>
     val collections: StateFlow<List<InspirationCollection>>
     val savedPosts: StateFlow<List<SavedPost>>
 
-    /** Posts the current user liked (`community_post_likes`). */
-    val likedPostIds: StateFlow<Set<String>>
+    /** Reloads everything from the network. Throws if the request fails; flows keep old data. */
+    suspend fun refresh()
 
     suspend fun createCollection(name: String): InspirationCollection
     suspend fun renameCollection(collectionId: String, name: String)
@@ -23,10 +25,10 @@ interface InspirationRepository {
     /** Deletes the collection and every saved post inside it. */
     suspend fun deleteCollection(collectionId: String)
 
-    /** Saves (or moves) a post into a collection. */
+    /** Saves (or moves) a post into a collection. A post lives in exactly one collection. */
     suspend fun savePost(postId: String, collectionId: String)
     suspend fun removeSavedPost(postId: String)
 
-    /** Likes or unlikes a post and keeps its like count in sync. */
+    /** Likes or unlikes a post. Updates the UI optimistically and rolls back on failure. */
     suspend fun toggleLike(postId: String)
 }

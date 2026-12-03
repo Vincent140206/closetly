@@ -9,24 +9,23 @@ import vin.pam.closetly.feature.inspiration.model.InspirationCollection
 import vin.pam.closetly.feature.inspiration.model.InspirationPost
 import vin.pam.closetly.feature.inspiration.model.SavedPost
 
-/** Local implementation backed by sample data. Used until the Supabase repository exists. */
+/** Sample-data implementation for previews and offline development. Never fails. */
 class InMemoryInspirationRepository(
     initialPosts: List<InspirationPost> = InspirationSampleData.posts,
     initialCollections: List<InspirationCollection> = InspirationSampleData.collections,
     initialSaved: List<SavedPost> = InspirationSampleData.seedSaved(System.currentTimeMillis()),
-    initialLiked: Set<String> = emptySet(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) : InspirationRepository {
 
     private val _posts = MutableStateFlow(initialPosts)
     private val _collections = MutableStateFlow(initialCollections)
     private val _saved = MutableStateFlow(initialSaved)
-    private val _liked = MutableStateFlow(initialLiked)
 
     override val posts: StateFlow<List<InspirationPost>> = _posts.asStateFlow()
     override val collections: StateFlow<List<InspirationCollection>> = _collections.asStateFlow()
     override val savedPosts: StateFlow<List<SavedPost>> = _saved.asStateFlow()
-    override val likedPostIds: StateFlow<Set<String>> = _liked.asStateFlow()
+
+    override suspend fun refresh() = Unit
 
     override suspend fun createCollection(name: String): InspirationCollection {
         val collection = InspirationCollection(id = UUID.randomUUID().toString(), name = name.trim())
@@ -35,9 +34,7 @@ class InMemoryInspirationRepository(
     }
 
     override suspend fun renameCollection(collectionId: String, name: String) {
-        _collections.update { list ->
-            list.map { if (it.id == collectionId) it.copy(name = name.trim()) else it }
-        }
+        _collections.update { list -> list.map { if (it.id == collectionId) it.copy(name = name.trim()) else it } }
     }
 
     override suspend fun deleteCollection(collectionId: String) {
@@ -55,11 +52,13 @@ class InMemoryInspirationRepository(
     }
 
     override suspend fun toggleLike(postId: String) {
-        val wasLiked = postId in _liked.value
-        _liked.update { if (wasLiked) it - postId else it + postId }
         _posts.update { list ->
             list.map {
-                if (it.id == postId) it.copy(likeCount = (it.likeCount + if (wasLiked) -1 else 1).coerceAtLeast(0)) else it
+                if (it.id != postId) it
+                else {
+                    val liked = !it.isLikedByMe
+                    it.copy(isLikedByMe = liked, likeCount = (it.likeCount + if (liked) 1 else -1).coerceAtLeast(0))
+                }
             }
         }
     }

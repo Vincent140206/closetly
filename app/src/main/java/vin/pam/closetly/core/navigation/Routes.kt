@@ -44,6 +44,8 @@ data object InspirationRoute
 @Serializable data class InspirationDetailRoute(val postId: String)
 @Serializable data object MyInspirationRoute
 @Serializable data class InspirationCollectionRoute(val collectionId: String)
+@Serializable data class MyPostDetailRoute(val postId: String)
+@Serializable data class PostFormRoute(val postId: String? = null)
 @Serializable data object ManageCollectionsRoute
 
 @Serializable

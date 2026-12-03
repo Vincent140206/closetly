@@ -1,9 +1,9 @@
 package vin.pam.closetly.feature.inspiration.model
 
-/** Silhouette used by the placeholder artwork until real post images are wired in. */
+/** Silhouette used by the placeholder artwork. Previews and sample data only. */
 enum class OutfitStyle { Coat, Suit, Dress, Tee }
 
-/** Sample-only artwork. Real posts load their image from [InspirationPost.imagePath]. */
+/** Preview-only artwork. Real posts load their photo from [InspirationPost.imageUrl]. */
 data class PlaceholderArt(
     val aspectRatio: Float,
     val outfit: OutfitStyle,
@@ -15,9 +15,8 @@ data class PlaceholderArt(
 )
 
 /**
- * A public Community post.
- * Maps to `community_posts` (id, user_id, caption, image_path, created_at) and the author's
- * `profiles.display_name` / avatar. Title, tags and like_count need the proposed columns on `community_posts`.
+ * A public Community post with its uploader.
+ * Maps to `community_posts` joined with `profiles` (display_name, username, public_avatar_path).
  */
 data class InspirationPost(
     val id: String,
@@ -33,8 +32,15 @@ data class InspirationPost(
     /** Path in the public Community bucket. Never a signed URL. */
     val imagePath: String?,
     val createdAt: Long,
+    /** Public URL resolved from [imagePath]. Null in previews/sample data. */
+    val imageUrl: String? = null,
+    /** Public URL resolved from [authorAvatarPath]. */
+    val authorAvatarUrl: String? = null,
+    val authorUsername: String? = null,
+    /** True when the signed-in user has a row in `community_post_likes` for this post. */
+    val isLikedByMe: Boolean = false,
     val art: PlaceholderArt? = null,
 ) {
-    /** width / height for the masonry grid; real images will size themselves. */
+    /** width / height for the masonry grid; real images size themselves. */
     val aspectRatio: Float get() = art?.aspectRatio ?: 0.75f
 }
