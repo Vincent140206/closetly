@@ -62,6 +62,12 @@ import vin.pam.closetly.feature.planner.model.PlannerOutfit
 import vin.pam.closetly.feature.wardrobe.ui.components.WardrobeBrandHeader
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import vin.pam.closetly.feature.wishlist.WishlistGraph
+import vin.pam.closetly.feature.wishlist.WishlistViewModel
+import vin.pam.closetly.feature.wishlist.ui.WishlistCloudContent
+import vin.pam.closetly.feature.wishlist.ui.WishlistCloudForm
+import androidx.compose.runtime.saveable.rememberSaveable
+
 private const val HomeDestinationId = "home"
 private const val WardrobeDestinationId = "wardrobe"
 private const val OutfitDestinationId = "outfit"
@@ -98,6 +104,11 @@ fun AppNavHost(
     }
     val authenticatedUser =
         (authUiState.sessionState as? AuthSessionState.Authenticated)?.user
+    var showWishlistCloudForm by rememberSaveable(
+        authenticatedUser?.id,
+    ) {
+        mutableStateOf(false)
+    }
     val applicationContext = LocalContext.current.applicationContext
     val wardrobeGraph = remember(authenticatedUser?.id, applicationContext, container.supabaseClient) {
         WardrobeGraph.forAccount(applicationContext, authenticatedUser?.id, container.supabaseClient)
@@ -107,7 +118,40 @@ fun AppNavHost(
         factory = WardrobeViewModel.factory(wardrobeGraph.repository) { OutfitGraph.repository.getOutfits().size },
     )
     val wardrobeState by wardrobeViewModel.uiState.collectAsStateWithLifecycle()
+    val wishlistGraph = remember(
+        authenticatedUser?.id,
+        applicationContext,
+        container.supabaseClient,
+    ) {
+        WishlistGraph(
+            context = applicationContext,
+            accountId = authenticatedUser?.id,
+            supabase = container.supabaseClient,
+        )
+    }
 
+    val wishlistViewModel: WishlistViewModel = viewModel(
+        key = "wishlist-${authenticatedUser?.id ?: "signed-out"}-" +
+                System.identityHashCode(wishlistGraph.repository),
+        factory = WishlistViewModel.factory(
+            repository = wishlistGraph.repository,
+        ),
+    )
+    val wishlistFormContent: (@Composable () -> Unit)? =
+        if (showWishlistCloudForm) {
+            {
+                key(wishlistViewModel) {
+                    WishlistCloudForm(
+                        viewModel = wishlistViewModel,
+                        onClose = {
+                            showWishlistCloudForm = false
+                        },
+                    )
+                }
+            }
+        } else {
+            null
+        }
     LaunchedEffect(authenticatedUser?.id) {
         profileViewModel.onSessionChanged(authenticatedUser?.id)
     }
@@ -264,6 +308,18 @@ fun AppNavHost(
 
                 WishlistDemoRoot(
                     modifier = Modifier.consumeWindowInsets(outerPadding),
+                    cloudFormContent = wishlistFormContent,
+                    wishlistContent = {
+                        key(wishlistViewModel) {
+                            WishlistCloudContent(
+                                viewModel = wishlistViewModel,
+                                onAddItem = {
+                                    wishlistViewModel.clearSaveResult()
+                                    showWishlistCloudForm = true
+                                },
+                            )
+                        }
+                    },
                     headerContent = {
                         WardrobeBrandHeader(
                             { navController.navigate(ProfileRoute) },
@@ -452,6 +508,18 @@ fun AppNavHost(
             composable<WishlistRoute> {
                 WishlistDemoRoot(
                     modifier = Modifier.consumeWindowInsets(outerPadding),
+                    cloudFormContent = wishlistFormContent,
+                    wishlistContent = {
+                        key(wishlistViewModel) {
+                            WishlistCloudContent(
+                                viewModel = wishlistViewModel,
+                                onAddItem = {
+                                    wishlistViewModel.clearSaveResult()
+                                    showWishlistCloudForm = true
+                                },
+                            )
+                        }
+                    },
                     onFormVisibilityChange = { visible ->
                         isWishlistFormVisible = visible
                     },

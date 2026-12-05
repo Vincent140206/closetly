@@ -69,6 +69,8 @@ fun WishlistDemoRoot(
     collectionContent: (@Composable () -> Unit)? = null,
     headerContent: (@Composable () -> Unit)? = null,
     onFormVisibilityChange: (Boolean) -> Unit = {},
+    wishlistContent: (@Composable () -> Unit)? = null,
+    cloudFormContent: (@Composable () -> Unit)? = null,
 ) {
     var showAddForm by rememberSaveable { mutableStateOf(false) }
     var showEditForm by rememberSaveable { mutableStateOf(false) }
@@ -112,7 +114,9 @@ fun WishlistDemoRoot(
     }
 
     val isFormVisible =
-        showAddForm || (showEditForm && selectedItem != null)
+        cloudFormContent != null ||
+                showAddForm ||
+                (showEditForm && selectedItem != null)
 
     DisposableEffect(isFormVisible) {
         onFormVisibilityChange(isFormVisible)
@@ -132,6 +136,10 @@ fun WishlistDemoRoot(
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
+            cloudFormContent != null -> {
+                cloudFormContent()
+            }
+
             showAddForm -> {
                 WishlistFormScreen(
                     initialData = null,
@@ -273,14 +281,18 @@ fun WishlistDemoRoot(
                             }
                         } else {
                             tabStateHolder.SaveableStateProvider("closet-wishlist") {
-                                WishlistScreen(
-                                    entries = entries.map { it.toCardData() },
-                                    onOpenItem = { clickedId ->
-                                        selectedItemId = clickedId
-                                        showEditForm = false
-                                    },
-                                    onAddItem = { showAddForm = true },
-                                )
+                                if (wishlistContent != null) {
+                                    wishlistContent()
+                                } else {
+                                    WishlistScreen(
+                                        entries = entries.map { it.toCardData() },
+                                        onOpenItem = { clickedId ->
+                                            selectedItemId = clickedId
+                                            showEditForm = false
+                                        },
+                                        onAddItem = { showAddForm = true },
+                                    )
+                                }
                             }
                         }
                     }
