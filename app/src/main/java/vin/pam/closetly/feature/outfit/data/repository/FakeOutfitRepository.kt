@@ -83,23 +83,6 @@ class FakeOutfitRepository(
         createdAt = createdAt,
     )
 
-    private fun OutfitDraft.validated(
-        byId: Map<String, ClothingOption>,
-        previousItemIds: List<String>,
-    ): OutfitDraft {
-        require(name.isNotBlank()) { "Nama outfit wajib diisi." }
-        require(clothingItemIds.isNotEmpty()) { "Pilih minimal satu pakaian." }
-        val items = clothingItemIds.map { itemId ->
-            byId[itemId] ?: throw IllegalArgumentException("Pakaian tidak ditemukan di lemari.")
-        }
-        // Item arsip tidak boleh baru dipilih; pada edit, item lama yang kini
-        // diarsipkan dibiarkan agar outfit lama tidak rusak.
-        require(items.none { it.isArchived && it.id !in previousItemIds }) {
-            "Pakaian yang diarsipkan tidak dapat dipilih."
-        }
-        return this
-    }
-
     private fun OutfitDraft.toStored(id: String, createdAt: LocalDate) = StoredOutfit(
         id = id,
         name = name.trim(),

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,7 +32,6 @@ import vin.pam.closetly.core.ui.components.ClosetlyBottomBar
 import vin.pam.closetly.core.ui.components.ClosetlyBottomBarItem
 import vin.pam.closetly.feature.onboarding.OnboardingScreen
 import vin.pam.closetly.core.ui.shell.HomeScreen
-import vin.pam.closetly.core.ui.shell.ModulePlaceholderScreen
 import vin.pam.closetly.di.AppContainer
 import vin.pam.closetly.feature.auth.AuthSessionState
 import vin.pam.closetly.feature.auth.AuthViewModel
@@ -56,6 +56,7 @@ import vin.pam.closetly.feature.outfit.OutfitListViewModel
 import vin.pam.closetly.feature.outfit.ui.OutfitDetailScreen
 import vin.pam.closetly.feature.outfit.ui.OutfitFormScreen
 import vin.pam.closetly.feature.outfit.ui.OutfitScreen
+import vin.pam.closetly.feature.outfit.ui.components.LocalClothingPhotos
 import vin.pam.closetly.feature.wardrobe.WardrobeGraph
 import vin.pam.closetly.feature.wardrobe.WardrobeViewModel
 import vin.pam.closetly.feature.wardrobe.WardrobeFormViewModel
@@ -105,11 +106,14 @@ fun AppNavHost(
     var openWishlist by remember(authenticatedUser?.id) { mutableStateOf(false) }
     var isWishlistFormVisible by remember(authenticatedUser?.id) { mutableStateOf(false) }
     val applicationContext = LocalContext.current.applicationContext
+    val wardrobeGraph = remember(authenticatedUser?.id, applicationContext, container.supabaseClient) {
+        WardrobeGraph.forAccount(applicationContext, authenticatedUser?.id, container.supabaseClient)
+    }
     val outfitGraph = remember(authenticatedUser?.id, wardrobeGraph) {
         OutfitGraph.forAccount(
             accountId = authenticatedUser?.id,
             wardrobe = wardrobeGraph.repository,
-            isDevelopment = container.supabaseClient == null,
+            supabase = container.supabaseClient,
         )
     }
     val wardrobeViewModel: WardrobeViewModel = viewModel(
@@ -330,14 +334,16 @@ fun AppNavHost(
                 )
                 val outfitUiState by outfitViewModel.uiState.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { outfitViewModel.refresh() }
-                OutfitScreen(
-                    uiState = outfitUiState,
-                    onCreateOutfit = { navController.navigate(OutfitFormRoute()) },
-                    onOutfitClick = { outfitId ->
-                        navController.navigate(OutfitDetailRoute(outfitId = outfitId))
-                    },
-                    onRetry = outfitViewModel::refresh,
-                )
+                CompositionLocalProvider(LocalClothingPhotos provides outfitGraph.clothing) {
+                    OutfitScreen(
+                        uiState = outfitUiState,
+                        onCreateOutfit = { navController.navigate(OutfitFormRoute()) },
+                        onOutfitClick = { outfitId ->
+                            navController.navigate(OutfitDetailRoute(outfitId = outfitId))
+                        },
+                        onRetry = outfitViewModel::refresh,
+                    )
+                }
             }
             composable<OutfitDetailRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<OutfitDetailRoute>()
@@ -347,18 +353,19 @@ fun AppNavHost(
                 )
                 val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { detailViewModel.refresh() }
-                OutfitDetailScreen(
-                    uiState = detailUiState,
-                    onBack = navController::popBackStack,
-                    onEdit = { navController.navigate(OutfitFormRoute(outfitId = route.outfitId)) },
-                    onDeleteClick = detailViewModel::onDeleteClick,
-                    onDismissDelete = detailViewModel::onDismissDelete,
-                    onConfirmDelete = detailViewModel::onConfirmDelete,
-                    onDeleted = navController::popBackStack,
-                    // TODO: sambungkan ke detail pakaian milik Digital Wardrobe setelah route-nya ada.
-                    onItemClick = {},
-                    onRetry = detailViewModel::refresh,
-                )
+                CompositionLocalProvider(LocalClothingPhotos provides outfitGraph.clothing) {
+                    OutfitDetailScreen(
+                        uiState = detailUiState,
+                        onBack = navController::popBackStack,
+                        onEdit = { navController.navigate(OutfitFormRoute(outfitId = route.outfitId)) },
+                        onDeleteClick = detailViewModel::onDeleteClick,
+                        onDismissDelete = detailViewModel::onDismissDelete,
+                        onConfirmDelete = detailViewModel::onConfirmDelete,
+                        onDeleted = navController::popBackStack,
+                        onItemClick = { item -> navController.navigate(WardrobeDetailRoute(item.id)) },
+                        onRetry = detailViewModel::refresh,
+                    )
+                }
             }
             composable<OutfitFormRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<OutfitFormRoute>()
@@ -367,22 +374,24 @@ fun AppNavHost(
                     factory = OutfitFormViewModel.factory(outfitGraph.repository, route.outfitId),
                 )
                 val formUiState by formViewModel.uiState.collectAsStateWithLifecycle()
-                OutfitFormScreen(
-                    uiState = formUiState,
-                    onBack = navController::popBackStack,
-                    onSaved = navController::popBackStack,
-                    onNameChange = formViewModel::onNameChange,
-                    onNameFocusLost = formViewModel::onNameFocusLost,
-                    onDescriptionChange = formViewModel::onDescriptionChange,
-                    onCategorySelected = formViewModel::onCategorySelected,
-                    onToggleItem = formViewModel::onToggleItem,
-                    onMoveItem = formViewModel::onMoveItem,
-                    onRemoveItem = formViewModel::onRemoveItem,
-                    onOpenWardrobe = {
-                        navController.navigateToPrimaryDestination(WardrobeDestinationId)
-                    },
-                    onSave = formViewModel::onSave,
-                )
+                CompositionLocalProvider(LocalClothingPhotos provides outfitGraph.clothing) {
+                    OutfitFormScreen(
+                        uiState = formUiState,
+                        onBack = navController::popBackStack,
+                        onSaved = navController::popBackStack,
+                        onNameChange = formViewModel::onNameChange,
+                        onNameFocusLost = formViewModel::onNameFocusLost,
+                        onDescriptionChange = formViewModel::onDescriptionChange,
+                        onCategorySelected = formViewModel::onCategorySelected,
+                        onToggleItem = formViewModel::onToggleItem,
+                        onMoveItem = formViewModel::onMoveItem,
+                        onRemoveItem = formViewModel::onRemoveItem,
+                        onOpenWardrobe = {
+                            navController.navigateToPrimaryDestination(WardrobeDestinationId)
+                        },
+                        onSave = formViewModel::onSave,
+                    )
+                }
             }
 
             composable<PlannerRoute> {
