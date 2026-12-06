@@ -280,4 +280,5 @@ private fun ClothingCategory.label(): String = when (this) {
     ClothingCategory.Bottom -> "Bawahan"
     ClothingCategory.Shoes -> "Sepatu"
     ClothingCategory.Accessory -> "Aksesori"
+    ClothingCategory.Other -> "Lainnya"
 }

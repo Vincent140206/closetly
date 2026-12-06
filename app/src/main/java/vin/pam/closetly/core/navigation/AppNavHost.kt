@@ -67,6 +67,7 @@ import vin.pam.closetly.feature.planner.model.PlannerOutfit
 import vin.pam.closetly.feature.wishlist.ui.WishlistDemoRoot
 import vin.pam.closetly.feature.wearhistory.ui.WearHistoryDestination
 import vin.pam.closetly.feature.wardrobe.ui.components.WardrobeBrandHeader
+import kotlin.coroutines.cancellation.CancellationException
 
 private const val HomeDestinationId = "home"
 private const val WardrobeDestinationId = "wardrobe"
@@ -104,12 +105,16 @@ fun AppNavHost(
     var openWishlist by remember(authenticatedUser?.id) { mutableStateOf(false) }
     var isWishlistFormVisible by remember(authenticatedUser?.id) { mutableStateOf(false) }
     val applicationContext = LocalContext.current.applicationContext
-    val wardrobeGraph = remember(authenticatedUser?.id, applicationContext, container.supabaseClient) {
-        WardrobeGraph.forAccount(applicationContext, authenticatedUser?.id, container.supabaseClient)
+    val outfitGraph = remember(authenticatedUser?.id, wardrobeGraph) {
+        OutfitGraph.forAccount(
+            accountId = authenticatedUser?.id,
+            wardrobe = wardrobeGraph.repository,
+            isDevelopment = container.supabaseClient == null,
+        )
     }
     val wardrobeViewModel: WardrobeViewModel = viewModel(
         key = "wardrobe-${authenticatedUser?.id ?: "development"}",
-        factory = WardrobeViewModel.factory(wardrobeGraph.repository) { OutfitGraph.repository.getOutfits().size },
+        factory = WardrobeViewModel.factory(wardrobeGraph.repository) { outfitGraph.repository.getOutfits().size },
     )
     val wardrobeState by wardrobeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -320,7 +325,8 @@ fun AppNavHost(
             }
             composable<OutfitRoute> {
                 val outfitViewModel: OutfitListViewModel = viewModel(
-                    factory = OutfitListViewModel.factory(OutfitGraph.repository),
+                    key = "outfit-list-${authenticatedUser?.id ?: "development"}",
+                    factory = OutfitListViewModel.factory(outfitGraph.repository),
                 )
                 val outfitUiState by outfitViewModel.uiState.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { outfitViewModel.refresh() }
@@ -336,7 +342,8 @@ fun AppNavHost(
             composable<OutfitDetailRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<OutfitDetailRoute>()
                 val detailViewModel: OutfitDetailViewModel = viewModel(
-                    factory = OutfitDetailViewModel.factory(OutfitGraph.repository, route.outfitId),
+                    key = "outfit-detail-${route.outfitId}-${authenticatedUser?.id ?: "development"}",
+                    factory = OutfitDetailViewModel.factory(outfitGraph.repository, route.outfitId),
                 )
                 val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { detailViewModel.refresh() }
@@ -356,7 +363,8 @@ fun AppNavHost(
             composable<OutfitFormRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<OutfitFormRoute>()
                 val formViewModel: OutfitFormViewModel = viewModel(
-                    factory = OutfitFormViewModel.factory(OutfitGraph.repository, route.outfitId),
+                    key = "outfit-form-${route.outfitId ?: "new"}-${authenticatedUser?.id ?: "development"}",
+                    factory = OutfitFormViewModel.factory(outfitGraph.repository, route.outfitId),
                 )
                 val formUiState by formViewModel.uiState.collectAsStateWithLifecycle()
                 OutfitFormScreen(
@@ -380,8 +388,19 @@ fun AppNavHost(
             composable<PlannerRoute> {
                 // Planner uses the existing Mix & Match source until cloud integration is added.
                 val plannerOutfits by produceState(emptyList<PlannerOutfit>(), authenticatedUser?.id) {
-                    value = OutfitGraph.repository.getOutfits().map { outfit ->
-                        PlannerOutfit(outfit.id, outfit.name, outfit.items.firstOrNull { it.imagePath != null }?.imagePath, outfit.items.size)
+                    value = try {
+                        outfitGraph.repository.getOutfits().map { outfit ->
+                            PlannerOutfit(
+                                outfit.id,
+                                outfit.name,
+                                outfit.items.firstOrNull { it.imagePath != null }?.imagePath,
+                                outfit.items.size
+                            )
+                        }
+                    } catch (cancellation: CancellationException){
+                        throw cancellation
+                    } catch (_: Exception){
+                        emptyList()
                     }
                 }
                 key(authenticatedUser?.id) {

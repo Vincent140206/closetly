@@ -46,10 +46,6 @@ import vin.pam.closetly.ui.theme.ClosetlyFullShape
 import vin.pam.closetly.ui.theme.ClosetlySpacing
 import vin.pam.closetly.ui.theme.ClosetlyTheme
 
-/**
- * Root screen Mix & Match (Outfit Collection).
- * Bottom bar dimiliki AppNavHost, jadi tidak dibuat di sini.
- */
 @Composable
 fun OutfitScreen(
     uiState: OutfitListUiState,

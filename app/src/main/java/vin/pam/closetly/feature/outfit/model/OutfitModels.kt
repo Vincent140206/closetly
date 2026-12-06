@@ -7,6 +7,7 @@ enum class ClothingCategory(val key: String, val label: String) {
     Bottom("bawahan", "Bawahan"),
     Shoes("sepatu", "Sepatu"),
     Accessory("aksesori", "Aksesori"),
+    Other("lainnya", "Lainnya"),
     ;
 
     companion object {
