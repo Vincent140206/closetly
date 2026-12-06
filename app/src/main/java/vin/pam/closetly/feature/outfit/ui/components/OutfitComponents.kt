@@ -26,12 +26,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vin.pam.closetly.R
 import vin.pam.closetly.feature.outfit.model.ClothingOption
+import vin.pam.closetly.feature.wardrobe.ui.components.WardrobePhoto
 import vin.pam.closetly.ui.theme.ClosetlySpacing
 
 /**
- * Placeholder foto pakaian.
- * TODO: tampilkan foto dari Storage (imagePath -> signed URL) dengan Coil
- * setelah repository Supabase siap. Jangan simpan signed URL di database.
+ * Foto pakaian dari Digital Wardrobe (file lokal hasil download authenticated,
+ * memakai WardrobePhoto milik Wardrobe); kalo gaada foto jadinya placeholder aja
  */
 @Composable
 fun ClothingThumb(
@@ -45,18 +45,27 @@ fun ClothingThumb(
         colors.primaryContainer.copy(alpha = 0.5f),
         colors.secondaryContainer,
     )
+    val photoPath = rememberClothingPhotoPath(item)
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.extraSmall)
             .background(tones[toneIndex % tones.size]),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_closetly_wardrobe),
-            contentDescription = item.name,
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(28.dp),
-        )
+        if (photoPath != null) {
+            WardrobePhoto(
+                path = photoPath,
+                description = item.name,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                painter = painterResource(R.drawable.ic_closetly_wardrobe),
+                contentDescription = item.name,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(28.dp),
+            )
+        }
     }
 }
 
