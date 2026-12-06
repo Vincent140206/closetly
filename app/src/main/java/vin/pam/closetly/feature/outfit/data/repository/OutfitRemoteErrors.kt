@@ -11,6 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerializationException
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Error jaringan/database yang sudah diterjemahkan; [postgresCode] dipakai untuk kasus khusus (FK). */
 internal class OutfitRemoteException(
@@ -25,7 +26,7 @@ internal fun isForeignKeyViolation(code: String?, message: String?): Boolean =
     code == FOREIGN_KEY_VIOLATION || message?.contains("foreign key", ignoreCase = true) == true
 
 internal suspend fun <T> outfitRequest(timeoutMillis: Long = 30_000, block: suspend () -> T): T = try {
-    withTimeout(timeoutMillis) { block() }
+    withTimeout(timeoutMillis.milliseconds) { block() }
 } catch (error: TimeoutCancellationException) {
     currentCoroutineContext().ensureActive()
     throw OutfitRemoteException("Koneksi terlalu lama merespons. Periksa internet lalu coba lagi.", error)
