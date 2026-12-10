@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,17 +32,20 @@ import vin.pam.closetly.core.ui.components.ClosetlyBottomBar
 import vin.pam.closetly.core.ui.components.ClosetlyBottomBarItem
 import vin.pam.closetly.feature.onboarding.OnboardingScreen
 import vin.pam.closetly.core.ui.shell.HomeScreen
-import vin.pam.closetly.core.ui.shell.ModulePlaceholderScreen
 import vin.pam.closetly.di.AppContainer
 import vin.pam.closetly.feature.auth.AuthSessionState
 import vin.pam.closetly.feature.auth.AuthViewModel
 import vin.pam.closetly.feature.auth.LoginScreen
 import vin.pam.closetly.feature.auth.RegisterScreen
 import vin.pam.closetly.feature.inspiration.InspirationViewModel
+import vin.pam.closetly.feature.inspiration.MyPostsViewModel
+import vin.pam.closetly.feature.inspiration.PostFormViewModel
 import vin.pam.closetly.feature.inspiration.ui.CommunityDestination
 import vin.pam.closetly.feature.inspiration.ui.InspirationCollectionDestination
 import vin.pam.closetly.feature.inspiration.ui.ManageCollectionsDestination
 import vin.pam.closetly.feature.inspiration.ui.MyInspirationDestination
+import vin.pam.closetly.feature.inspiration.ui.MyPostDetailDestination
+import vin.pam.closetly.feature.inspiration.ui.PostFormDestination
 import vin.pam.closetly.feature.inspiration.ui.StyleDetailDestination
 import vin.pam.closetly.feature.profile.ProfileScreen
 import vin.pam.closetly.feature.profile.ProfileViewModel
@@ -52,6 +56,7 @@ import vin.pam.closetly.feature.outfit.OutfitListViewModel
 import vin.pam.closetly.feature.outfit.ui.OutfitDetailScreen
 import vin.pam.closetly.feature.outfit.ui.OutfitFormScreen
 import vin.pam.closetly.feature.outfit.ui.OutfitScreen
+import vin.pam.closetly.feature.outfit.ui.components.LocalClothingPhotos
 import vin.pam.closetly.feature.wardrobe.WardrobeGraph
 import vin.pam.closetly.feature.wardrobe.WardrobeViewModel
 import vin.pam.closetly.feature.wardrobe.WardrobeFormViewModel
@@ -63,6 +68,7 @@ import vin.pam.closetly.feature.planner.model.PlannerOutfit
 import vin.pam.closetly.feature.wishlist.ui.WishlistDemoRoot
 import vin.pam.closetly.feature.wearhistory.ui.WearHistoryDestination
 import vin.pam.closetly.feature.wardrobe.ui.components.WardrobeBrandHeader
+import kotlin.coroutines.cancellation.CancellationException
 
 private const val HomeDestinationId = "home"
 private const val WardrobeDestinationId = "wardrobe"
@@ -103,9 +109,16 @@ fun AppNavHost(
     val wardrobeGraph = remember(authenticatedUser?.id, applicationContext, container.supabaseClient) {
         WardrobeGraph.forAccount(applicationContext, authenticatedUser?.id, container.supabaseClient)
     }
+    val outfitGraph = remember(authenticatedUser?.id, wardrobeGraph) {
+        OutfitGraph.forAccount(
+            accountId = authenticatedUser?.id,
+            wardrobe = wardrobeGraph.repository,
+            supabase = container.supabaseClient,
+        )
+    }
     val wardrobeViewModel: WardrobeViewModel = viewModel(
         key = "wardrobe-${authenticatedUser?.id ?: "development"}",
-        factory = WardrobeViewModel.factory(wardrobeGraph.repository) { OutfitGraph.repository.getOutfits().size },
+        factory = WardrobeViewModel.factory(wardrobeGraph.repository) { outfitGraph.repository.getOutfits().size },
     )
     val wardrobeState by wardrobeViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -165,7 +178,8 @@ fun AppNavHost(
         NavHost(
             navController = navController,
             startDestination = startDestination,
-            modifier = if (selectedPrimaryDestination == HomeDestinationId) {
+            modifier = if (selectedPrimaryDestination == HomeDestinationId ||
+                selectedPrimaryDestination == CommunityDestinationId) {
                 Modifier.padding(top = outerPadding.calculateTopPadding())
             } else {
                 Modifier.padding(outerPadding)
@@ -315,68 +329,87 @@ fun AppNavHost(
             }
             composable<OutfitRoute> {
                 val outfitViewModel: OutfitListViewModel = viewModel(
-                    factory = OutfitListViewModel.factory(OutfitGraph.repository),
+                    key = "outfit-list-${authenticatedUser?.id ?: "development"}",
+                    factory = OutfitListViewModel.factory(outfitGraph.repository),
                 )
                 val outfitUiState by outfitViewModel.uiState.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { outfitViewModel.refresh() }
-                OutfitScreen(
-                    uiState = outfitUiState,
-                    onCreateOutfit = { navController.navigate(OutfitFormRoute()) },
-                    onOutfitClick = { outfitId ->
-                        navController.navigate(OutfitDetailRoute(outfitId = outfitId))
-                    },
-                    onRetry = outfitViewModel::refresh,
-                )
+                CompositionLocalProvider(LocalClothingPhotos provides outfitGraph.clothing) {
+                    OutfitScreen(
+                        uiState = outfitUiState,
+                        onCreateOutfit = { navController.navigate(OutfitFormRoute()) },
+                        onOutfitClick = { outfitId ->
+                            navController.navigate(OutfitDetailRoute(outfitId = outfitId))
+                        },
+                        onRetry = outfitViewModel::refresh,
+                    )
+                }
             }
             composable<OutfitDetailRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<OutfitDetailRoute>()
                 val detailViewModel: OutfitDetailViewModel = viewModel(
-                    factory = OutfitDetailViewModel.factory(OutfitGraph.repository, route.outfitId),
+                    key = "outfit-detail-${route.outfitId}-${authenticatedUser?.id ?: "development"}",
+                    factory = OutfitDetailViewModel.factory(outfitGraph.repository, route.outfitId),
                 )
                 val detailUiState by detailViewModel.uiState.collectAsStateWithLifecycle()
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { detailViewModel.refresh() }
-                OutfitDetailScreen(
-                    uiState = detailUiState,
-                    onBack = navController::popBackStack,
-                    onEdit = { navController.navigate(OutfitFormRoute(outfitId = route.outfitId)) },
-                    onDeleteClick = detailViewModel::onDeleteClick,
-                    onDismissDelete = detailViewModel::onDismissDelete,
-                    onConfirmDelete = detailViewModel::onConfirmDelete,
-                    onDeleted = navController::popBackStack,
-                    // TODO: sambungkan ke detail pakaian milik Digital Wardrobe setelah route-nya ada.
-                    onItemClick = {},
-                    onRetry = detailViewModel::refresh,
-                )
+                CompositionLocalProvider(LocalClothingPhotos provides outfitGraph.clothing) {
+                    OutfitDetailScreen(
+                        uiState = detailUiState,
+                        onBack = navController::popBackStack,
+                        onEdit = { navController.navigate(OutfitFormRoute(outfitId = route.outfitId)) },
+                        onDeleteClick = detailViewModel::onDeleteClick,
+                        onDismissDelete = detailViewModel::onDismissDelete,
+                        onConfirmDelete = detailViewModel::onConfirmDelete,
+                        onDeleted = navController::popBackStack,
+                        onItemClick = { item -> navController.navigate(WardrobeDetailRoute(item.id)) },
+                        onRetry = detailViewModel::refresh,
+                    )
+                }
             }
             composable<OutfitFormRoute> { backStackEntry ->
                 val route = backStackEntry.toRoute<OutfitFormRoute>()
                 val formViewModel: OutfitFormViewModel = viewModel(
-                    factory = OutfitFormViewModel.factory(OutfitGraph.repository, route.outfitId),
+                    key = "outfit-form-${route.outfitId ?: "new"}-${authenticatedUser?.id ?: "development"}",
+                    factory = OutfitFormViewModel.factory(outfitGraph.repository, route.outfitId),
                 )
                 val formUiState by formViewModel.uiState.collectAsStateWithLifecycle()
-                OutfitFormScreen(
-                    uiState = formUiState,
-                    onBack = navController::popBackStack,
-                    onSaved = navController::popBackStack,
-                    onNameChange = formViewModel::onNameChange,
-                    onNameFocusLost = formViewModel::onNameFocusLost,
-                    onDescriptionChange = formViewModel::onDescriptionChange,
-                    onCategorySelected = formViewModel::onCategorySelected,
-                    onToggleItem = formViewModel::onToggleItem,
-                    onMoveItem = formViewModel::onMoveItem,
-                    onRemoveItem = formViewModel::onRemoveItem,
-                    onOpenWardrobe = {
-                        navController.navigateToPrimaryDestination(WardrobeDestinationId)
-                    },
-                    onSave = formViewModel::onSave,
-                )
+                CompositionLocalProvider(LocalClothingPhotos provides outfitGraph.clothing) {
+                    OutfitFormScreen(
+                        uiState = formUiState,
+                        onBack = navController::popBackStack,
+                        onSaved = navController::popBackStack,
+                        onNameChange = formViewModel::onNameChange,
+                        onNameFocusLost = formViewModel::onNameFocusLost,
+                        onDescriptionChange = formViewModel::onDescriptionChange,
+                        onCategorySelected = formViewModel::onCategorySelected,
+                        onToggleItem = formViewModel::onToggleItem,
+                        onMoveItem = formViewModel::onMoveItem,
+                        onRemoveItem = formViewModel::onRemoveItem,
+                        onOpenWardrobe = {
+                            navController.navigateToPrimaryDestination(WardrobeDestinationId)
+                        },
+                        onSave = formViewModel::onSave,
+                    )
+                }
             }
 
             composable<PlannerRoute> {
                 // Planner uses the existing Mix & Match source until cloud integration is added.
                 val plannerOutfits by produceState(emptyList<PlannerOutfit>(), authenticatedUser?.id) {
-                    value = OutfitGraph.repository.getOutfits().map { outfit ->
-                        PlannerOutfit(outfit.id, outfit.name, outfit.items.firstOrNull { it.imagePath != null }?.imagePath, outfit.items.size)
+                    value = try {
+                        outfitGraph.repository.getOutfits().map { outfit ->
+                            PlannerOutfit(
+                                outfit.id,
+                                outfit.name,
+                                outfit.items.firstOrNull { it.imagePath != null }?.imagePath,
+                                outfit.items.size
+                            )
+                        }
+                    } catch (cancellation: CancellationException){
+                        throw cancellation
+                    } catch (_: Exception){
+                        emptyList()
                     }
                 }
                 key(authenticatedUser?.id) {
@@ -392,16 +425,18 @@ fun AppNavHost(
 
             //inspiration route
             composable<InspirationRoute> { entry ->
-                val vm = viewModel<InspirationViewModel>(entry, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(entry, factory = InspirationViewModel.Factory(container.supabaseClient))
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshFeed() }
                 CommunityDestination(
                     viewModel = vm,
                     onOpenPost = { navController.navigate(InspirationDetailRoute(it)) },
                     onOpenMyInspiration = { navController.navigate(MyInspirationRoute) },
+                    onCreatePost = { navController.navigate(PostFormRoute()) },
                 )
             }
             composable<InspirationDetailRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
                 StyleDetailDestination(
                     viewModel = vm,
                     postId = entry.toRoute<InspirationDetailRoute>().postId,
@@ -411,18 +446,45 @@ fun AppNavHost(
             }
             composable<MyInspirationRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
+                val myPostsVm = viewModel<MyPostsViewModel>(parent, factory = MyPostsViewModel.factory(container.supabaseClient))
                 MyInspirationDestination(
                     viewModel = vm,
+                    myPostsViewModel = myPostsVm,
                     onBack = { navController.popBackStack() },
                     onOpenManage = { navController.navigate(ManageCollectionsRoute) },
                     onOpenCollection = { navController.navigate(InspirationCollectionRoute(it)) },
                     onOpenPost = { navController.navigate(InspirationDetailRoute(it)) },
+                    onOpenMyPost = { navController.navigate(MyPostDetailRoute(it)) },
+                    onCreatePost = { navController.navigate(PostFormRoute()) },
+                )
+            }
+            composable<MyPostDetailRoute> { entry ->
+                val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
+                val myPostsVm = viewModel<MyPostsViewModel>(parent, factory = MyPostsViewModel.factory(container.supabaseClient))
+                MyPostDetailDestination(
+                    viewModel = myPostsVm,
+                    postId = entry.toRoute<MyPostDetailRoute>().postId,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(PostFormRoute(it)) },
+                    onDeleted = { navController.popBackStack() },
+                )
+            }
+            composable<PostFormRoute> { entry ->
+                val route = entry.toRoute<PostFormRoute>()
+                val formVm = viewModel<PostFormViewModel>(
+                    key = "post-form-${route.postId ?: "new"}",
+                    factory = PostFormViewModel.factory(container.supabaseClient, route.postId),
+                )
+                PostFormDestination(
+                    viewModel = formVm,
+                    onBack = { navController.popBackStack() },
+                    onDone = { navController.popBackStack() },
                 )
             }
             composable<InspirationCollectionRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
                 InspirationCollectionDestination(
                     viewModel = vm,
                     collectionId = entry.toRoute<InspirationCollectionRoute>().collectionId,
@@ -433,7 +495,7 @@ fun AppNavHost(
             }
             composable<ManageCollectionsRoute> { entry ->
                 val parent = remember(entry) { navController.getBackStackEntry<InspirationRoute>() }
-                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory)
+                val vm = viewModel<InspirationViewModel>(parent, factory = InspirationViewModel.Factory(container.supabaseClient))
                 ManageCollectionsDestination(viewModel = vm, onBack = { navController.popBackStack() })
             }
 

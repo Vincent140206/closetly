@@ -1,5 +1,7 @@
 package vin.pam.closetly.feature.outfit.data.repository
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import vin.pam.closetly.feature.outfit.model.ClothingCategory
 import vin.pam.closetly.feature.outfit.model.ClothingOption
 import vin.pam.closetly.feature.outfit.model.Outfit
@@ -7,64 +9,87 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * Repository in-memory untuk pengembangan UI dan unit test.
- * Ganti dengan SupabaseOutfitRepository (tabel `outfits` + `outfit_items`)
- * setelah schema aktif diverifikasi; cukup ubah satu baris di OutfitGraph.
+ * Outfit masih in-memory (hilang saat aplikasi ditutup), tetapi pakaian dibaca dari [clothing].
+ * Di aplikasi, [clothing] = Digital Wardrobe (lihat OutfitGraph); di unit test = [SampleWardrobe].
+ *
+ * Outfit hanya menyimpan ID pakaian, persis seperti `outfit_items.clothing_item_id`.
+ * Detail pakaian di-resolve ulang setiap kali dibaca, jadi nama/foto/status arsip selalu
+ * mengikuti Wardrobe. Ganti dengan SupabaseOutfitRepository setelah schema diverifikasi.
  */
 class FakeOutfitRepository(
-    private val wardrobe: List<ClothingOption> = SampleWardrobe,
+    private val clothing: suspend () -> List<ClothingOption> = { SampleWardrobe },
     initialOutfits: List<Outfit> = SampleOutfits,
 ) : OutfitRepository {
-    private var outfits: List<Outfit> = initialOutfits
 
-    override suspend fun getOutfits(): List<Outfit> = outfits
+    private data class StoredOutfit(
+        val id: String,
+        val name: String,
+        val description: String,
+        val itemIds: List<String>,
+        val createdAt: LocalDate,
+    )
+
+    private val mutex = Mutex()
+    private var outfits: List<StoredOutfit> = initialOutfits.map { outfit ->
+        StoredOutfit(outfit.id, outfit.name, outfit.description, outfit.items.map { it.id }, outfit.createdAt)
+    }
+
+    override suspend fun getOutfits(): List<Outfit> {
+        val stored = outfits
+        if (stored.isEmpty()) return emptyList()
+        val byId = clothingById()
+        return stored.map { it.resolve(byId) }
+    }
 
     override suspend fun getOutfit(outfitId: String): Outfit =
-        outfits.firstOrNull { it.id == outfitId }
-            ?: throw NoSuchElementException("Outfit tidak ditemukan.")
+        findStored(outfitId).resolve(clothingById())
 
     override suspend fun getSelectableClothing(): List<ClothingOption> =
-        wardrobe.filterNot { it.isArchived }
+        clothing().filterNot { it.isArchived }
 
     override suspend fun createOutfit(draft: OutfitDraft): Outfit {
-        val outfit = draft.toOutfit(id = UUID.randomUUID().toString(), createdAt = LocalDate.now())
-        outfits = listOf(outfit) + outfits
-        return outfit
+        val byId = clothingById()
+        val stored = draft.validated(byId, previousItemIds = emptyList())
+            .toStored(id = UUID.randomUUID().toString(), createdAt = LocalDate.now())
+        mutex.withLock { outfits = listOf(stored) + outfits }
+        return stored.resolve(byId)
     }
 
     override suspend fun updateOutfit(outfitId: String, draft: OutfitDraft): Outfit {
-        val existing = getOutfit(outfitId)
-        val updated = draft.toOutfit(id = outfitId, createdAt = existing.createdAt)
-        outfits = outfits.map { if (it.id == outfitId) updated else it }
-        return updated
+        val existing = findStored(outfitId)
+        val byId = clothingById()
+        val stored = draft.validated(byId, previousItemIds = existing.itemIds)
+            .toStored(id = outfitId, createdAt = existing.createdAt)
+        mutex.withLock { outfits = outfits.map { if (it.id == outfitId) stored else it } }
+        return stored.resolve(byId)
     }
 
     override suspend fun deleteOutfit(outfitId: String) {
-        getOutfit(outfitId)
-        outfits = outfits.filterNot { it.id == outfitId }
+        findStored(outfitId)
+        mutex.withLock { outfits = outfits.filterNot { it.id == outfitId } }
     }
 
-    private fun OutfitDraft.toOutfit(id: String, createdAt: LocalDate): Outfit {
-        require(name.isNotBlank()) { "Nama outfit wajib diisi." }
-        require(clothingItemIds.isNotEmpty()) { "Pilih minimal satu pakaian." }
-        val items = clothingItemIds.map { itemId ->
-            wardrobe.firstOrNull { it.id == itemId }
-                ?: throw IllegalArgumentException("Pakaian tidak ditemukan di lemari.")
-        }
-        // Item arsip tidak boleh baru dipilih; pada edit, item lama yang kini
-        // diarsipkan dibiarkan agar outfit lama tidak rusak.
-        val previous = outfits.firstOrNull { it.id == id }?.items?.map { it.id }.orEmpty()
-        require(items.none { it.isArchived && it.id !in previous }) {
-            "Pakaian yang diarsipkan tidak dapat dipilih."
-        }
-        return Outfit(
-            id = id,
-            name = name.trim(),
-            description = description.trim(),
-            items = items,
-            createdAt = createdAt,
-        )
-    }
+    private suspend fun clothingById(): Map<String, ClothingOption> = clothing().associateBy { it.id }
+
+    private fun findStored(outfitId: String): StoredOutfit =
+        outfits.firstOrNull { it.id == outfitId } ?: throw NoSuchElementException("Outfit tidak ditemukan.")
+
+    /** ID pakaian yang tidak lagi ada di lemari dilewati agar layar tetap bisa dibuka. */
+    private fun StoredOutfit.resolve(byId: Map<String, ClothingOption>): Outfit = Outfit(
+        id = id,
+        name = name,
+        description = description,
+        items = itemIds.mapNotNull { byId[it] },
+        createdAt = createdAt,
+    )
+
+    private fun OutfitDraft.toStored(id: String, createdAt: LocalDate) = StoredOutfit(
+        id = id,
+        name = name.trim(),
+        description = description.trim(),
+        itemIds = clothingItemIds,
+        createdAt = createdAt,
+    )
 
     companion object {
         val SampleWardrobe = listOf(

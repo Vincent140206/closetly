@@ -40,6 +40,7 @@ fun CollectionDetailScreen(
     onSortSelected: (SortOrder) -> Unit,
     onPostClick: (String) -> Unit,
     onBookmarkClick: (String) -> Unit,
+    onLikeClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().background(InspirationPalette.OffWhite)) {
@@ -69,7 +70,7 @@ fun CollectionDetailScreen(
                     )
                 }
             } else {
-                postItems(posts, savedIds, onPostClick, onBookmarkClick)
+                postItems(posts, savedIds, onPostClick, onBookmarkClick, onLikeClick)
             }
         }
     }
