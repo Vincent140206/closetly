@@ -1,21 +1,18 @@
 package vin.pam.closetly.feature.wishlist.ui
 
+import java.math.BigDecimal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import vin.pam.closetly.feature.wishlist.ui.components.WishlistItemCard
 import vin.pam.closetly.ui.theme.ClosetlySpacing
-import vin.pam.closetly.ui.theme.ClosetlyTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 data class WishlistCardData(
     val id: String,
@@ -28,15 +25,23 @@ data class WishlistCardData(
     val category: WishlistCategory? = null,
     val estimatedPrice: Long? = null,
     val productUrl: String? = null,
-
-)
+    val estimatedPriceDecimal: BigDecimal? = null,
+    val remoteImagePath: String? = null,
+    val photoError: String? = null,
+) {
+    val priceAmount: BigDecimal?
+        get() = estimatedPriceDecimal ?: estimatedPrice?.let { BigDecimal.valueOf(it) }
+}
 
 @Composable
 fun WishlistGrid(
     entries: List<WishlistCardData>,
     onOpenItem: (String) -> Unit,
-    modifier: Modifier = Modifier.Companion,
+    modifier: Modifier = Modifier,
     onMarkPurchased: ((String) -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
+    emptyContent: (@Composable () -> Unit)? = null,
+    onLoadPhoto: ((String) -> Unit)? = null,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
@@ -45,7 +50,14 @@ fun WishlistGrid(
         horizontalArrangement = Arrangement.spacedBy(ClosetlySpacing.Md),
         verticalArrangement = Arrangement.spacedBy(ClosetlySpacing.Md),
     ) {
+        if (header != null) item(key = "header", span = { GridItemSpan(maxLineSpan) }) { header() }
+        if (entries.isEmpty() && emptyContent != null) {
+            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { emptyContent() }
+        }
         items(entries, key = { it.id }) { entry ->
+            LaunchedEffect(entry.id, entry.remoteImagePath, entry.imageModel, entry.photoError) {
+                if (entry.remoteImagePath != null) onLoadPhoto?.invoke(entry.id)
+            }
             WishlistItemCard(
                 name = entry.name,
                 isPurchased = entry.isPurchased,
@@ -55,58 +67,9 @@ fun WishlistGrid(
                 priceLabel = entry.priceLabel,
                 store = entry.store,
                 priorityLabel = entry.priorityLabel,
-                onMarkPurchased = onMarkPurchased?.let { markPurchased ->
-                    { markPurchased(entry.id) }
-                },
+                photoMessage = entry.photoError ?: if (entry.remoteImagePath != null && entry.imageModel == null) "Memuat foto..." else null,
+                onMarkPurchased = onMarkPurchased?.let { action -> { action(entry.id) } },
             )
         }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 393, heightDp = 650)
-@Composable
-private fun WishlistGridPreview() {
-    var entries by remember {
-        mutableStateOf(
-            listOf(
-                WishlistCardData(
-                    id = "denim-1",
-                    name = "Jaket denim biru",
-                    priceLabel = "Rp499.000",
-                    store = "Erigo",
-                    priorityLabel = "Tinggi",
-                ),
-                WishlistCardData(
-                    id = "sneakers-1",
-                    name = "Sneakers putih",
-                    priceLabel = "Rp459.000",
-                    store = "Aerostreet",
-                    priorityLabel = "Sedang",
-                ),
-                WishlistCardData(
-                    id = "shirt-1",
-                    name = "pinky shirt",
-                    priceLabel = "Rp699.000",
-                    store = "Mawiwawi",
-                    priorityLabel = "Tinggi",
-                ),
-            ),
-        )
-    }
-
-    ClosetlyTheme {
-        WishlistGrid(
-            entries = entries,
-            onOpenItem = { },
-            onMarkPurchased = { clickedId ->
-                entries = entries.map { entry ->
-                    if (entry.id == clickedId) {
-                        entry.copy(isPurchased = true)
-                    } else {
-                        entry
-                    }
-                }
-            },
-        )
     }
 }
