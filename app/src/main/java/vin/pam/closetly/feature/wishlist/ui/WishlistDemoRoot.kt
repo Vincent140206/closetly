@@ -1,42 +1,41 @@
 package vin.pam.closetly.feature.wishlist.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
-import vin.pam.closetly.ui.theme.ClosetlySpacing
-import androidx.compose.ui.platform.LocalContext
-import vin.pam.closetly.R
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.listSaver
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import vin.pam.closetly.R
+import vin.pam.closetly.ui.theme.ClosetlySpacing
 
 @Serializable
 private data class WishlistDemoEntry(
@@ -68,20 +67,32 @@ private data class WishlistDemoEntry(
     }
 }
 
-
 @Composable
 fun WishlistDemoRoot(
     modifier: Modifier = Modifier.safeDrawingPadding(),
     collectionContent: (@Composable () -> Unit)? = null,
     headerContent: (@Composable () -> Unit)? = null,
     onFormVisibilityChange: (Boolean) -> Unit = {},
+    wishlistContent: (@Composable () -> Unit)? = null,
+    cloudFormContent: (@Composable () -> Unit)? = null,
     openWishlist: Boolean = false,
     onWishlistOpened: () -> Unit = {},
 ) {
-    var showAddForm by rememberSaveable { mutableStateOf(false) }
-    var showEditForm by rememberSaveable { mutableStateOf(false) }
-    var selectedItemId by rememberSaveable { mutableStateOf<String?>(null) }
-    var wishlistTab by rememberSaveable { mutableStateOf(false) }
+    var showAddForm by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var showEditForm by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    var selectedItemId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
+
+    var wishlistTab by rememberSaveable {
+        mutableStateOf(false)
+    }
 
     LaunchedEffect(openWishlist) {
         if (openWishlist) {
@@ -92,10 +103,21 @@ fun WishlistDemoRoot(
 
     val tabStateHolder = rememberSaveableStateHolder()
     val appPackageName = LocalContext.current.packageName
-    var entries by rememberSaveable(stateSaver = listSaver<List<WishlistDemoEntry>, String>(
-        save = { values -> values.map { Json.encodeToString(it) } },
-        restore = { values -> values.map { Json.decodeFromString<WishlistDemoEntry>(it) } },
-    )) {
+
+    var entries by rememberSaveable(
+        stateSaver = listSaver<List<WishlistDemoEntry>, String>(
+            save = { values ->
+                values.map {
+                    Json.encodeToString(it)
+                }
+            },
+            restore = { values ->
+                values.map {
+                    Json.decodeFromString<WishlistDemoEntry>(it)
+                }
+            },
+        ),
+    ) {
         mutableStateOf(
             listOf(
                 WishlistDemoEntry(
@@ -106,7 +128,9 @@ fun WishlistDemoRoot(
                         estimatedPrice = 499_000L,
                         store = "Erigo",
                         priority = WishlistPriority.High,
-                        imageModel = "android.resource://$appPackageName/${R.drawable.wardrobe_demo_denim}",
+                        imageModel =
+                            "android.resource://$appPackageName/" +
+                                    R.drawable.wardrobe_demo_denim,
                     ),
                 ),
                 WishlistDemoEntry(
@@ -117,7 +141,9 @@ fun WishlistDemoRoot(
                         estimatedPrice = 459_000L,
                         store = "Aerostreet",
                         priority = WishlistPriority.Medium,
-                        imageModel = "android.resource://$appPackageName/${R.drawable.wardrobe_demo_sneakers}",
+                        imageModel =
+                            "android.resource://$appPackageName/" +
+                                    R.drawable.wardrobe_demo_sneakers,
                     ),
                     isPurchased = true,
                 ),
@@ -130,7 +156,9 @@ fun WishlistDemoRoot(
     }
 
     val isFormVisible =
-        showAddForm || (showEditForm && selectedItem != null)
+        cloudFormContent != null ||
+                showAddForm ||
+                (showEditForm && selectedItem != null)
 
     DisposableEffect(isFormVisible) {
         onFormVisibilityChange(isFormVisible)
@@ -140,7 +168,9 @@ fun WishlistDemoRoot(
         }
     }
 
-    BackHandler(enabled = showAddForm || selectedItem != null) {
+    BackHandler(
+        enabled = showAddForm || selectedItem != null,
+    ) {
         when {
             showAddForm -> showAddForm = false
             showEditForm -> showEditForm = false
@@ -148,12 +178,20 @@ fun WishlistDemoRoot(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+    ) {
         when {
+            cloudFormContent != null -> {
+                cloudFormContent()
+            }
+
             showAddForm -> {
                 WishlistFormScreen(
                     initialData = null,
-                    onCancel = { showAddForm = false },
+                    onCancel = {
+                        showAddForm = false
+                    },
                     onSave = { data ->
                         val newEntry = WishlistDemoEntry(
                             id = UUID.randomUUID().toString(),
@@ -171,15 +209,20 @@ fun WishlistDemoRoot(
             selectedItem != null && showEditForm -> {
                 WishlistFormScreen(
                     initialData = selectedItem.formData,
-                    onCancel = { showEditForm = false },
+                    onCancel = {
+                        showEditForm = false
+                    },
                     onSave = { editedData ->
                         entries = entries.map { entry ->
                             if (entry.id == selectedItem.id) {
-                                entry.copy(formData = editedData)
+                                entry.copy(
+                                    formData = editedData,
+                                )
                             } else {
                                 entry
                             }
                         }
+
                         showEditForm = false
                     },
                 )
@@ -188,12 +231,17 @@ fun WishlistDemoRoot(
             selectedItem != null -> {
                 WishlistDetailScreen(
                     item = selectedItem.toCardData(),
-                    onBack = { selectedItemId = null },
-                    onEdit = { showEditForm = true },
+                    onBack = {
+                        selectedItemId = null
+                    },
+                    onEdit = {
+                        showEditForm = true
+                    },
                     onDelete = {
                         entries = entries.filterNot { entry ->
                             entry.id == selectedItem.id
                         }
+
                         selectedItemId = null
                     },
                     onTogglePurchased = {
@@ -211,7 +259,9 @@ fun WishlistDemoRoot(
             }
 
             else -> {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                     if (headerContent != null) {
                         Box(
                             modifier = Modifier
@@ -243,7 +293,9 @@ fun WishlistDemoRoot(
                             Row {
                                 Tab(
                                     selected = !wishlistTab,
-                                    onClick = { wishlistTab = false },
+                                    onClick = {
+                                        wishlistTab = false
+                                    },
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(CircleShape)
@@ -254,14 +306,20 @@ fun WishlistDemoRoot(
                                                 MaterialTheme.colorScheme.surface
                                             },
                                         ),
-                                    selectedContentColor = MaterialTheme.colorScheme.surface,
-                                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    text = { Text("Koleksi") },
+                                    selectedContentColor =
+                                        MaterialTheme.colorScheme.surface,
+                                    unselectedContentColor =
+                                        MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = {
+                                        Text("Koleksi")
+                                    },
                                 )
 
                                 Tab(
                                     selected = wishlistTab,
-                                    onClick = { wishlistTab = true },
+                                    onClick = {
+                                        wishlistTab = true
+                                    },
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(CircleShape)
@@ -272,9 +330,13 @@ fun WishlistDemoRoot(
                                                 MaterialTheme.colorScheme.surface
                                             },
                                         ),
-                                    selectedContentColor = MaterialTheme.colorScheme.surface,
-                                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    text = { Text("Wishlist") },
+                                    selectedContentColor =
+                                        MaterialTheme.colorScheme.surface,
+                                    unselectedContentColor =
+                                        MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = {
+                                        Text("Wishlist")
+                                    },
                                 )
                             }
                         }
@@ -286,19 +348,31 @@ fun WishlistDemoRoot(
                             .fillMaxWidth(),
                     ) {
                         if (collectionContent != null && !wishlistTab) {
-                            tabStateHolder.SaveableStateProvider("closet-collection") {
+                            tabStateHolder.SaveableStateProvider(
+                                "closet-collection",
+                            ) {
                                 collectionContent()
                             }
                         } else {
-                            tabStateHolder.SaveableStateProvider("closet-wishlist") {
-                                WishlistScreen(
-                                    entries = entries.map { it.toCardData() },
-                                    onOpenItem = { clickedId ->
-                                        selectedItemId = clickedId
-                                        showEditForm = false
-                                    },
-                                    onAddItem = { showAddForm = true },
-                                )
+                            tabStateHolder.SaveableStateProvider(
+                                "closet-wishlist",
+                            ) {
+                                if (wishlistContent != null) {
+                                    wishlistContent()
+                                } else {
+                                    WishlistScreen(
+                                        entries = entries.map {
+                                            it.toCardData()
+                                        },
+                                        onOpenItem = { clickedId ->
+                                            selectedItemId = clickedId
+                                            showEditForm = false
+                                        },
+                                        onAddItem = {
+                                            showAddForm = true
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

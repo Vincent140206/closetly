@@ -106,6 +106,8 @@ fun WishlistFormScreen(
     onSave: (WishlistFormData) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    isSaving: Boolean = false,
+    saveErrorMessage: String? = null,
 ) {
     val isEditing = initialData != null
 
@@ -147,8 +149,11 @@ fun WishlistFormScreen(
     val isPriceInvalid = trimmedPrice.isNotEmpty() &&
             (estimatedPrice == null || estimatedPrice < 0L)
 
-    val canSave = name.isNotBlank() && category != null && !isPriceInvalid
-
+    val canSave =
+        name.trim().length in 1..120 &&
+                category != null &&
+                !isPriceInvalid &&
+                !isSaving
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -347,8 +352,9 @@ fun WishlistFormScreen(
             )
 
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
+                    value = name,
+                    enabled = !isSaving,
+                    onValueChange = { name = it },
                 placeholder = { Text("Contoh: Jaket denim biru") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -432,6 +438,7 @@ fun WishlistFormScreen(
 
             OutlinedTextField(
                 value = priceInput,
+                enabled = !isSaving,
                 onValueChange = { priceInput = it },
                 prefix = { Text("Rp ") },
                 placeholder = { Text("Contoh: 499000") },
@@ -465,6 +472,7 @@ fun WishlistFormScreen(
 
             OutlinedTextField(
                 value = store,
+                enabled = !isSaving,
                 onValueChange = { store = it },
                 placeholder = { Text("Contoh: Erigo") },
                 singleLine = true,
@@ -487,6 +495,7 @@ fun WishlistFormScreen(
 
             OutlinedTextField(
                 value = productUrl,
+                enabled = !isSaving,
                 onValueChange = { productUrl = it },
                 placeholder = { Text("https://") },
                 keyboardOptions = KeyboardOptions(
@@ -553,9 +562,21 @@ fun WishlistFormScreen(
             }
         }
 
+        if (saveErrorMessage != null) {
+            Text(
+                text = saveErrorMessage,
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
         ClosetlyButton(
-            text = if (isEditing) "Simpan perubahan" else "Simpan ke Wishlist",
-            enabled = canSave,
+            text = when {
+                isSaving -> "Menyimpan..."
+                isEditing -> "Simpan perubahan"
+                else -> "Simpan ke Wishlist"
+            },  enabled = canSave,
             onClick = {
                 val selectedCategory = category
                 if (canSave && selectedCategory != null) {
