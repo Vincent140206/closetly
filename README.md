@@ -168,6 +168,11 @@ gradlew.bat :app:lintDebug
 
 Pada macOS/Linux, gunakan `./gradlew` sebagai pengganti `gradlew.bat`.
 
+Seeder Account:
+```cmd
+vincentiusdylan01@gmail.com
+12345678
+```
 ## Konfigurasi Supabase
 
 Buat `secrets.properties` di root proyek:
